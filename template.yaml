@@ -1,0 +1,115 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  FogSafe - winter road-risk alerts. Fuses fog, smog and accident blackspots on the
+  Yamuna Expressway into one risk score per stretch, with confidence.
+  EventBridge -> Lambda (ingest) -> DynamoDB  |  API Gateway -> Lambda (api + web app)
+
+Parameters:
+  EnableBedrock:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+    Description: Use Amazon Bedrock to reword warnings in plain language (optional).
+  BedrockModelId:
+    Type: String
+    Default: apac.amazon.nova-micro-v1:0
+    Description: Bedrock model or inference profile id used when EnableBedrock is true.
+
+Conditions:
+  UseBedrock: !Equals [!Ref EnableBedrock, "true"]
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [x86_64]
+    MemorySize: 256
+    CodeUri: backend/src/
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref SnapshotTable
+        LOCAL_CACHE: /tmp/snapshot.json
+        ALLOW_REFRESH: "false"
+        ENABLE_BEDROCK: !Ref EnableBedrock
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+
+Resources:
+  SnapshotTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Pulls weather and air quality for every stretch and stores a snapshot.
+      Handler: ingest.handler
+      Timeout: 30
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SnapshotTable
+      Events:
+        Every30Minutes:
+          Type: Schedule
+          Properties:
+            Schedule: rate(30 minutes)
+            Description: Refresh fog and smog data for the expressway
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Description: Risk API and the FogSafe web app.
+      Handler: api.handler
+      Timeout: 29
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SnapshotTable
+        - !If
+          - UseBedrock
+          - Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock:InvokeModel
+                  - bedrock:InvokeModelWithResponseStream
+                Resource: "*"
+          - !Ref AWS::NoValue
+      Events:
+        Root:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: GET
+        Everything:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: ["*"]
+
+Outputs:
+  AppUrl:
+    Description: Open this link to use FogSafe
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/"
+  ApiRouteExample:
+    Description: Example API call
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/api/route?scenario=demo"
+  IngestFunctionName:
+    Description: Run this function once by hand to load data straight away
+    Value: !Ref IngestFunction
+  TableName:
+    Value: !Ref SnapshotTable
