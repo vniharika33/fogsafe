@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FogSafe: winter road-risk alerts</title>
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="logo" aria-hidden="true">≋</span>
+    <div>
+      <h1>FogSafe</h1>
+      <p>Fog, smog and crash blackspots fused into one warning per stretch, with the safest route and time to leave.</p>
+    </div>
+  </div>
+  <div id="modeBadge" class="badge">loading…</div>
+</header>
+
+<main>
+  <div class="tabs" role="tablist">
+    <button type="button" data-mode="trip" class="on">Any route</button>
+    <button type="button" data-mode="corridor">Yamuna Expressway</button>
+  </div>
+
+  <section class="panel" id="controls">
+    <label class="trip-only">From
+      <input type="text" id="from" value="Greater Noida" list="cities" autocomplete="off">
+    </label>
+    <label class="trip-only">To
+      <input type="text" id="to" value="Agra" list="cities" autocomplete="off">
+    </label>
+    <datalist id="cities"></datalist>
+    <label class="corridor-only hidden">Direction
+      <select id="direction">
+        <option value="delhi_to_agra">Greater Noida → Agra</option>
+        <option value="agra_to_delhi">Agra → Greater Noida</option>
+      </select>
+    </label>
+    <label>Leaving at (IST)
+      <input type="datetime-local" id="depart">
+    </label>
+    <label class="corridor-only hidden">Planned speed <output id="speedOut">90</output> km/h
+      <input type="range" id="speed" min="40" max="110" step="5" value="90">
+    </label>
+    <div class="seg-toggle" role="radiogroup" aria-label="Data">
+      <button data-scenario="live" class="on" type="button">Live data</button>
+      <button data-scenario="demo" type="button">Foggy-night demo</button>
+    </div>
+    <button id="go" class="primary" type="button">Compare routes</button>
+  </section>
+
+  <div id="alertBanner" class="alert hidden" role="alert"></div>
+
+  <section class="layout">
+    <div class="mapwrap">
+      <div id="map"></div>
+      <div class="legend">
+        <span><i class="sw low"></i>Low</span><span><i class="sw moderate"></i>Moderate</span>
+        <span><i class="sw high"></i>High</span><span><i class="sw severe"></i>Severe</span>
+        <span><i class="tri">▲</i>Blackspot</span>
+      </div>
+      <div class="drive">
+        <button id="driveBtn" type="button">▶ Simulate the drive</button>
+        <label class="inline"><input type="checkbox" id="voice" checked> Spoken alerts</label>
+        <span id="driveInfo"></span>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="panel trip-only" id="routes"></div>
+      <div class="panel" id="summary"></div>
+      <div class="panel" id="departures">
+        <h3>Safest time to leave</h3>
+        <div id="depBars" class="bars"></div>
+        <p class="hint" id="depHint"></p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3>Stretch by stretch, in the order you'll reach them</h3>
+    <div id="stretches"></div>
+  </section>
+
+  <section class="panel small" id="about">
+    <h3>Where the numbers come from</h3>
+    <ul>
+      <li><b>Fog:</b> hourly visibility, temperature, dew point, humidity and wind from Open-Meteo, read at the time you reach each stretch.</li>
+      <li><b>Smog:</b> hourly PM2.5 from the Open-Meteo air-quality API (CAMS model), banded with India's AQI scale.</li>
+      <li><b>Routes:</b> up to 3 driving routes from OpenStreetMap's OSRM router; place names from a built-in city list or OpenStreetMap Nominatim.</li>
+      <li><b>Blackspots:</b> <span id="bsNote"></span></li>
+      <li><b>Safe speed:</b> the fastest speed at which a car can stop within the visible distance (2.5 s reaction, 3 m/s² braking), capped at the 75 km/h winter fog limit.</li>
+      <li><b>Confidence:</b> how fresh each feed is, how far ahead the forecast is, whether the visibility forecast and the dew-point physics agree, and how much each input drives the score.</li>
+    </ul>
+    <p class="hint">A planning aid, not a guarantee. Always drive to the conditions you see.</p>
+  </section>
+</main>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
